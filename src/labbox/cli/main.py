@@ -521,7 +521,10 @@ def doctor_command(
             if record is not None and record.status is RunStatus.RUNNING:
                 stale.append(path.name)
         for name in stale:
-            out.print(f"[yellow]stale[/] {name} 状态仍是 running：LabBox 当时被终止，finalize 之后的文件不会补齐")
+            out.print(
+                f"[yellow]stale[/] {name} is still status=running: LabBox was terminated, "
+                "files written after finalize will be missing"
+            )
     for note in notes:
         out.print(f"[yellow]note:[/] {note}")
     for problem in problems:

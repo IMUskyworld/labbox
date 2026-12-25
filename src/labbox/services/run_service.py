@@ -498,12 +498,12 @@ def _write_initial_diagnostics(ctx: RunContext) -> None:
                 severity=Severity.INFO,
                 code="run_in_progress",
                 message=(
-                    "记录进行中：本文件在训练开始前写入初版，正常结束时会被 finalize 阶段覆盖。"
-                    "若 run.json 的 status 长期停留在 running，说明 LabBox 当时被终止，"
-                    "metrics/artifacts/report/reproduce 等文件不会存在。"
+                    "Run in progress: this file is a draft written before training started and will be "
+                    "replaced by finalize on normal exit. If run.json stays in status=running, LabBox "
+                    "was terminated and metrics/artifacts/report/reproduce files will not exist."
                 ),
                 evidence=["status=running", "written before the training process started"],
-                suggestion="把该 run 当作证据不完整处理；重跑时避免强杀 LabBox 进程",
+                suggestion="Treat this run as incomplete evidence; avoid force-killing LabBox on the next run",
             )
         ],
     )

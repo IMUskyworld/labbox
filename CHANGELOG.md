@@ -21,6 +21,7 @@ All notable changes to LabBox are documented here. The format follows
 - 真 GPU 主机上 `scripts/verify_mvp.py` 第 7 条（无 GPU 时核心功能仍可用）恒 FAIL；改为显式执行 `labbox run --no-gpu` 验证降级路径，3090 主机恢复 10/10。
 - 管道 / 非 TTY 下 Rich 在 80 列折断长路径（`report` 输出的 `report.html` 被拆行并导致测试失败）；CLI 控制台启用 `soft_wrap=True`。
 - `OpenAICompatibleProvider` 请求回环端点（本地 vLLM / LM Studio / Ollama）在系统代理开启时会被代理劫持；回环地址现在绕过环境代理。
+- 英文界面/报告里残留的中文用户可见文案（`git_dirty` 诊断、混淆因素提示、`run_in_progress` 记录说明、`doctor` 的 stale run 提示）统一改为英文，与全英文报告和 CLI 保持一致。
 
 ### Added
 

@@ -114,13 +114,16 @@ def run_diagnostics(bundle: RunBundle) -> list[Diagnostic]:
                 Diagnostic(
                     severity=Severity.WARNING,
                     code="git_dirty",
-                    message="训练开始时 Git 工作区存在未提交修改。",
+                    message="Git working tree had uncommitted changes when training started.",
                     evidence=[
                         "git.dirty=true",
                         f"git.diff_hash={environment.git.diff_hash or 'not recorded'}",
                         f"modified={environment.git.modified_count} untracked={environment.git.untracked_count}",
                     ],
-                    suggestion="提交或导出补丁后再运行；否则别人 checkout 该 commit 得不到同样结果",
+                    suggestion=(
+                        "Commit or export a patch before running; otherwise checking out this commit "
+                        "will not reproduce the result"
+                    ),
                 )
             )
         elif environment.git.commit is None:
@@ -375,7 +378,10 @@ def compare_diagnostics(result: CompareResult, bundles: Sequence[RunBundle]) -> 
     return out
 
 
-CONFOUND_NOTE = "当前证据不足以把指标变化归因到单一变量：请把它当作相关性而不是因果结论。"
+CONFOUND_NOTE = (
+    "Current evidence cannot attribute the metric change to a single variable: "
+    "treat it as correlation, not a causal conclusion."
+)
 
 
 def confounders(result: CompareResult) -> list[str]:
@@ -387,7 +393,7 @@ def confounders(result: CompareResult) -> list[str]:
     if len(categories) < 2:
         return []
     return [
-        "changed groups: " + ", ".join(sorted(categories)) + " — 无法单独归因",
+        "changed groups: " + ", ".join(sorted(categories)) + " — cannot attribute to a single change",
         CONFOUND_NOTE,
     ]
 
