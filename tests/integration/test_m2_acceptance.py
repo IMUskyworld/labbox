@@ -152,16 +152,12 @@ def test_reproduce_scripts_are_generated_and_safe(project: Path) -> None:
     assert "raise SystemExit" not in sh_text
     assert "train.py" in sh_text
     assert "--epochs" in sh_text
-    assert "pip install" not in sh_text.split("#")[0] or "pip install" in sh_text, (
-        "install is suggested, not run"
-    )
+    assert "pip install" not in sh_text.split("#")[0] or "pip install" in sh_text, "install is suggested, not run"
     for executed in ("rm -rf", "sudo"):
         assert executed not in sh_text
     ps1_text = ps1.read_text(encoding="utf-8-sig")
     offenders = [
-        line
-        for line in ps1_text.splitlines()
-        if "Invoke-Expression" in line and not line.strip().startswith("#")
+        line for line in ps1_text.splitlines() if "Invoke-Expression" in line and not line.strip().startswith("#")
     ]
     assert not offenders, f"the script may only mention Invoke-Expression in a comment: {offenders}"
     assert "repro" in ps1_text or run_dir.name in ps1_text

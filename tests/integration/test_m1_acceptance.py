@@ -83,9 +83,7 @@ def read_run(root: Path, name: str) -> dict:
 
 
 def test_successful_run_records_everything(project: Path) -> None:
-    result = invoke(
-        "run", "--name", "baseline", "--", sys.executable, "train.py", "--epochs", "3", cwd=project
-    )
+    result = invoke("run", "--name", "baseline", "--", sys.executable, "train.py", "--epochs", "3", cwd=project)
     assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
     record = read_run(project, "baseline")
     assert record["status"] == "succeeded"
@@ -106,10 +104,7 @@ def test_successful_run_records_everything(project: Path) -> None:
         assert (run_dir / required).is_file(), f"{required} is missing"
     stdout = (run_dir / "logs" / "stdout.log").read_bytes()
     assert b"epoch 3/3" in stdout
-    events = [
-        json.loads(line)
-        for line in (run_dir / "logs" / "events.jsonl").read_text(encoding="utf-8").splitlines()
-    ]
+    events = [json.loads(line) for line in (run_dir / "logs" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     kinds = [event["kind"] for event in events]
     assert "run.started" in kinds and "process.exited" in kinds and "environment.captured" in kinds
     samples = (run_dir / "samples" / "system.jsonl").read_text(encoding="utf-8").splitlines()
@@ -149,9 +144,7 @@ def test_failed_run_keeps_the_original_exit_code_and_still_records(project: Path
 
 def test_stdout_and_stderr_are_byte_identical_to_the_bare_command(project: Path) -> None:
     argv = [sys.executable, "train.py", "--epochs", "2", "--out", "outputs-equal"]
-    bare = subprocess.run(
-        argv, cwd=str(project), capture_output=True, shell=False, check=False, env=base_env()
-    )
+    bare = subprocess.run(argv, cwd=str(project), capture_output=True, shell=False, check=False, env=base_env())
     wrapped = invoke("run", "--name", "equal", "--", *argv, cwd=project)
     record = read_run(project, "equal")
     run_dir = next(p for p in (project / ".labbox" / "runs").iterdir() if "equal" in p.name)

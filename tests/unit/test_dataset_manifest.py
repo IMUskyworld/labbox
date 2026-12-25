@@ -265,3 +265,21 @@ def test_manifest_roundtrips_without_the_file_list(tmp_path: Path, config: Labbo
     assert payload["datasets"][0]["file_count"] == 10
     restored = type(manifest).model_validate(payload)
     assert restored.datasets[0].digest == manifest.datasets[0].digest
+
+
+def test_small_files_are_hashed_once_in_full(tmp_path: Path, config: LabboxConfig) -> None:
+    import hashlib
+
+    data = tmp_path / "small"
+    data.mkdir()
+    payload = b"label:cat\n" * 5
+    assert len(payload) < 128
+    (data / "labels.txt").write_bytes(payload)
+    entry = builder(tmp_path, config).build_one(str(data))
+    file_entry = entry.entries[0]
+    assert file_entry.head_digest == "sha256:" + hashlib.sha256(payload).hexdigest()
+    assert file_entry.tail_digest is None
+    before = entry.digest
+    (data / "labels.txt").write_bytes(payload.replace(b"cat", b"dog"))
+    after = builder(tmp_path, config).build_one(str(data)).digest
+    assert before != after

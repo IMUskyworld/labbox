@@ -88,9 +88,7 @@ def test_builtin_key_value_parser_is_used_as_last_resort(tmp_path: Path, config:
     make_run_dir(
         tmp_path,
         stdout=(
-            "Epoch 1/5 - loss: 0.42 - accuracy: 0.61\n"
-            "Epoch 2/5 - loss: 0.30 - accuracy: 0.78\n"
-            "Training complete\n"
+            "Epoch 1/5 - loss: 0.42 - accuracy: 0.61\nEpoch 2/5 - loss: 0.30 - accuracy: 0.78\nTraining complete\n"
         ),
     )
     summary = ingest(tmp_path, config)
@@ -178,9 +176,7 @@ def test_project_relative_glob_still_works(tmp_path: Path, config: LabboxConfig)
     assert ingest(tmp_path, config).final == {"acc": 0.5}
 
 
-def test_an_unrelated_file_named_metrics_is_not_parsed_as_metrics(
-    tmp_path: Path, config: LabboxConfig
-) -> None:
+def test_an_unrelated_file_named_metrics_is_not_parsed_as_metrics(tmp_path: Path, config: LabboxConfig) -> None:
     make_run_dir(tmp_path)
     notes = tmp_path / "logs"
     notes.mkdir()
@@ -193,9 +189,7 @@ def test_an_unrelated_file_named_metrics_is_not_parsed_as_metrics(
 # ---------------------------------------------------------------------------
 # JSON shapes
 # ---------------------------------------------------------------------------
-def test_a_single_row_json_is_one_row_not_a_columnar_series(
-    tmp_path: Path, config: LabboxConfig
-) -> None:
+def test_a_single_row_json_is_one_row_not_a_columnar_series(tmp_path: Path, config: LabboxConfig) -> None:
     make_run_dir(tmp_path)
     (tmp_path / "metrics.json").write_text(
         json.dumps({"loss": 0.3, "accuracy": 0.8, "steps": [1, 2, 3]}), encoding="utf-8"
@@ -207,9 +201,7 @@ def test_a_single_row_json_is_one_row_not_a_columnar_series(
 
 def test_columnar_series_is_still_transposed(tmp_path: Path, config: LabboxConfig) -> None:
     make_run_dir(tmp_path)
-    (tmp_path / "metrics.json").write_text(
-        json.dumps({"epoch": [1.0, 2.0], "loss": [0.9, 0.4]}), encoding="utf-8"
-    )
+    (tmp_path / "metrics.json").write_text(json.dumps({"epoch": [1.0, 2.0], "loss": [0.9, 0.4]}), encoding="utf-8")
     summary = ingest(tmp_path, config)
     assert summary.point_count == 2
     assert summary.final and summary.final["loss"] == 0.4
@@ -245,9 +237,7 @@ def test_named_value_group_still_wins(tmp_path: Path, config: LabboxConfig) -> N
 # ---------------------------------------------------------------------------
 # history copy
 # ---------------------------------------------------------------------------
-def test_series_ref_is_not_advertised_when_the_history_write_fails(
-    tmp_path: Path, config: LabboxConfig
-) -> None:
+def test_series_ref_is_not_advertised_when_the_history_write_fails(tmp_path: Path, config: LabboxConfig) -> None:
     make_run_dir(tmp_path)
     (tmp_path / "metrics.jsonl").write_text('{"acc": 0.1}\n', encoding="utf-8")
     blocked = tmp_path / "blocked" / "sub"

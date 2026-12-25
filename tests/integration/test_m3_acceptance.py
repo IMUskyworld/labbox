@@ -36,9 +36,7 @@ CLI = _cli()
 
 def invoke(*args: str, cwd: Path) -> subprocess.CompletedProcess[bytes]:
     clean = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    return subprocess.run(
-        [*CLI, *args], cwd=str(cwd), env=clean, capture_output=True, shell=False, check=False
-    )
+    return subprocess.run([*CLI, *args], cwd=str(cwd), env=clean, capture_output=True, shell=False, check=False)
 
 
 @pytest.fixture
@@ -55,9 +53,7 @@ def project(tmp_path: Path) -> Path:
 
 
 def run(project: Path, name: str, *args: str) -> None:
-    result = invoke(
-        "run", "--name", name, "--dataset", "data", "--", sys.executable, "train.py", *args, cwd=project
-    )
+    result = invoke("run", "--name", name, "--dataset", "data", "--", sys.executable, "train.py", *args, cwd=project)
     assert result.returncode == 0, result.stderr.decode("utf-8", "replace")
 
 
@@ -184,8 +180,8 @@ def test_diagnostics_and_reproducibility_land_in_the_run_dir(project: Path) -> N
     assert document["reproducibility"]["checklist"]
     assert all(check["reason"] for check in document["reproducibility"]["checklist"])
     assert all(diagnostic["id"].startswith("D-") for diagnostic in document["diagnostics"])
-    assert all(
-        diagnostic["code"] != "run_in_progress" for diagnostic in document["diagnostics"]
-    ), "the initial placeholder must be overwritten once the run finalizes"
+    assert all(diagnostic["code"] != "run_in_progress" for diagnostic in document["diagnostics"]), (
+        "the initial placeholder must be overwritten once the run finalizes"
+    )
     record = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert record["links"]["diagnostics"] == "diagnostics.json"

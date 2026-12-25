@@ -108,8 +108,20 @@ def main() -> int:
 
         # 1. zero instrumentation: the training script is never modified or imported
         first = invoke(
-            "run", "--name", "a", "--dataset", "data", "--",
-            sys.executable, "train.py", "--epochs", "2", "--seed", "7", "--out", "outputs",
+            "run",
+            "--name",
+            "a",
+            "--dataset",
+            "data",
+            "--",
+            sys.executable,
+            "train.py",
+            "--epochs",
+            "2",
+            "--seed",
+            "7",
+            "--out",
+            "outputs",
             cwd=project,
         )
         source = (project / "train.py").read_text(encoding="utf-8")
@@ -121,8 +133,18 @@ def main() -> int:
 
         # 2. the exit code is the training command's own
         second = invoke(
-            "run", "--name", "boom", "--", sys.executable, "train.py", "--epochs", "3", "--fail-at", "2",
-            "--out", "outputs-boom",
+            "run",
+            "--name",
+            "boom",
+            "--",
+            sys.executable,
+            "train.py",
+            "--epochs",
+            "3",
+            "--fail-at",
+            "2",
+            "--out",
+            "outputs-boom",
             cwd=project,
         )
         record("2. run 不改变训练结果与退出码", second.returncode == 7, f"exit={second.returncode} (expected 7)")
@@ -131,8 +153,23 @@ def main() -> int:
         ok_record = read_json(run_dir(project, "a") / "run.json")
         bad_record = read_json(run_dir(project, "boom") / "run.json")
         process = subprocess.Popen(
-            [*CLI, "run", "--name", "long", "--sample-interval", "0.2", "--",
-             sys.executable, "train.py", "--epochs", "30", "--sleep", "0.5", "--out", "outputs-long"],
+            [
+                *CLI,
+                "run",
+                "--name",
+                "long",
+                "--sample-interval",
+                "0.2",
+                "--",
+                sys.executable,
+                "train.py",
+                "--epochs",
+                "30",
+                "--sleep",
+                "0.5",
+                "--out",
+                "outputs-long",
+            ],
             cwd=str(project),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -154,9 +191,7 @@ def main() -> int:
             try:
                 rec = read_json(interrupted_dir / "run.json")
                 initial = read_json(interrupted_dir / "diagnostics.json")
-                explained = any(
-                    item.get("code") == "run_in_progress" for item in initial.get("diagnostics", [])
-                )
+                explained = any(item.get("code") == "run_in_progress" for item in initial.get("diagnostics", []))
                 interrupted_ok = (
                     rec.get("status") in {"running", "interrupted"}
                     and (interrupted_dir / "logs" / "stdout.log").is_file()
@@ -178,13 +213,20 @@ def main() -> int:
         # 4. environment variables are redacted by default
         secret = "sk-LEAKCHECK0123456789abcdef"
         invoke(
-            "run", "--name", "secret", "--", sys.executable, "train.py", "--epochs", "1", "--out", "outputs-secret",
+            "run",
+            "--name",
+            "secret",
+            "--",
+            sys.executable,
+            "train.py",
+            "--epochs",
+            "1",
+            "--out",
+            "outputs-secret",
             cwd=project,
             env={"OPENAI_API_KEY": secret, "MY_DB_PASSWORD": "p@ssw0rd"},
         )
-        blob = b"".join(
-            path.read_bytes() for path in run_dir(project, "secret").rglob("*") if path.is_file()
-        )
+        blob = b"".join(path.read_bytes() for path in run_dir(project, "secret").rglob("*") if path.is_file())
         env_doc = read_json(run_dir(project, "secret") / "environment.json")
         record(
             "4. 环境变量默认脱敏",
@@ -194,8 +236,20 @@ def main() -> int:
 
         # 5. compare lists the structural differences precisely
         invoke(
-            "run", "--name", "b", "--",
-            sys.executable, "train.py", "--epochs", "2", "--seed", "7", "--lr", "0.02", "--out", "outputs",
+            "run",
+            "--name",
+            "b",
+            "--",
+            sys.executable,
+            "train.py",
+            "--epochs",
+            "2",
+            "--seed",
+            "7",
+            "--lr",
+            "0.02",
+            "--out",
+            "outputs",
             cwd=project,
         )
         compare = invoke("compare", "a", "b", "--json", cwd=project)
@@ -219,11 +273,36 @@ def main() -> int:
         )
 
         # 7. core features work with no GPU present
-        env_doc2 = read_json(run_dir(project, "b") / "environment.json")
+        # Force the no-GPU path explicitly: on a machine that actually has a GPU, a normal
+        # run records collector=gpu/ok and the old check failed on the very workstations the
+        # project targets.
+        nogpu = invoke(
+            "run",
+            "--name",
+            "nogpu",
+            "--no-gpu",
+            "--",
+            sys.executable,
+            "train.py",
+            "--epochs",
+            "1",
+            "--out",
+            "outputs-nogpu",
+            cwd=project,
+        )
+        nogpu_dir = run_dir(project, "nogpu")
+        nogpu_env = read_json(nogpu_dir / "environment.json") if (nogpu_dir / "environment.json").is_file() else {}
+        nogpu_gpu = nogpu_env.get("collectors", {}).get("gpu")
+        nogpu_ok = (
+            nogpu.returncode == 0
+            and nogpu_gpu in {"unavailable", "disabled"}
+            and not nogpu_env.get("gpus")
+            and (nogpu_dir / "report.html").is_file()
+        )
         record(
             "7. 无 GPU 时核心功能仍可用",
-            env_doc2["collectors"].get("gpu") in {"unavailable", "disabled"} or not env_doc2["gpus"],
-            f"gpus={len(env_doc2['gpus'])} collector={env_doc2['collectors'].get('gpu')}",
+            nogpu_ok,
+            f"exit={nogpu.returncode} gpus={len(nogpu_env.get('gpus', []))} collector={nogpu_gpu}",
         )
 
         # 8. the report is a self-contained offline page

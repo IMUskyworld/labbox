@@ -249,7 +249,7 @@ LLM 输入只能包含经过清洗的结构化事实，不允许直接把任意�
 - GPU 采样能力
 - 当前目录是否已初始化
 - 配置文件是否合法
-- LLM endpoint 配置是否有效，但默认不发送请求
+- LLM endpoint 配置是否有效，但默认不发送请求；显式传 `--check-llm` 时会真实发送只读 `GET {base_url}/models`（回环地址绕过系统代理），不可达/鉴权失败会作为 problem 报告并以退出码 1 结束
 
 ### 4.7 `labbox clean`
 
@@ -1512,7 +1512,7 @@ CLI 并逐条判定下列 10 条，任何一条不成立就返回非 0。
 | 4 | 环境变量默认脱敏 | 已验证 | `tests/unit/test_redact.py`、`test_environment_secrets_are_never_written` |
 | 5 | 能准确对比结构化差异 | 已验证 | `tests/unit/test_diff_rules.py`、`tests/integration/test_m3_acceptance.py` |
 | 6 | 区分事实 / 推断 / 证据缺失 | 已验证 | `unknown` 与 `incomparable` 是独立 diff 类型；`evidence_gaps` 诊断；测试断言输出中不出现因果表述 |
-| 7 | 无 GPU 时核心功能可用 | 已验证 | 本轮全部测试都在无 NVIDIA 工具的机器上通过；`tests/integration/test_sampler.py` 用 `FakeBackend` 覆盖 |
+| 7 | 无 GPU 时核心功能可用 | 已验证 | 无 GPU 主机自然走 `unavailable`；有 GPU 主机（如 3090）用 `labbox run --no-gpu` 显式验证 `collector=disabled, gpus=[]` 且 run/report 完整；`tests/integration/test_sampler.py` 用 `FakeBackend` 覆盖降级路径 |
 | 8 | HTML 报告可离线打开 | 已验证 | `tests/unit/test_report_html.py` 断言不出现 `http(s)://`、`<script>`、`@import`、`url(` |
 | 9 | LLM 关闭时核心功能可用 | 已验证 | `tests/unit/test_llm_guards.py` + `test_explain_refuses_without_a_configured_model` |
 | 10 | Windows 集成测试通过 | 已验证 | 本轮 420 个测试在 Windows 11 上通过；`.github/workflows/ci.yml` 只跑 `windows-latest` 矩阵 |
@@ -1524,9 +1524,10 @@ M5 收尾（README、schema 导出、性能基线、验收脚本、CI）均已�
 
 ### 25.2 明确未完成 / 需要人参与的事项
 
-1. **3090 上的实战验证（§20 M5）。** 需要一台有 NVIDIA 驱动的机器：
-   `pytest -m gpu` 在无 GPU 机器上被跳过，`NvmlBackend` 的真卡路径尚未执行过。
-   建议顺手用它记录一次真实的 CIFAR / YOLO 训练，一次动作同时验证真卡采集与实战可用性。
+1. **3090 上的真卡验证（2026-12-25 已关闭核心部分）。** 在 RTX 3090 / 驱动 610.88 / NVML CUDA 13.3
+   主机上新增并执行 `pytest -m gpu`（4 项全过）：真实 `NvmlBackend` 静态信息与采样、真实 `SmiBackend`
+   静态信息与单位、`HardwareSampler` 采样落盘、`labbox run` 真实记录 GPU 环境与 `samples/system.jsonl`。
+   仍未执行的是用它完整跑一次真实 CIFAR / YOLO 训练（属于实战场景，不影响协议与真卡采集路径的验证）。
 2. **Linux 不在发布范围（已定稿）。** POSIX 分支保留在代码中，但 CI 只跑 Windows，
    也不承诺 Linux/macOS 可用性；不再作为发布待办。
 3. **仓库已初始化（2026-10-20）。** `main` 分支首次提交已完成；远端仓库、分支保护与发布流程由所有者配置。
@@ -1548,11 +1549,34 @@ run 记为 `interrupted`，并以子进程的归一化退出码 130 退出。过
 
 ```text
 ruff check src tests scripts examples     # 全部通过
-ruff format --check src                   # 全部通过
+ruff format --check src tests scripts examples  # 全部通过（2026-12-25 起统一门禁范围）
 pyright（src + examples）                  # 0 errors；tests 见 pyproject 中的说明
-pytest -q                                 # 全部通过
-python scripts/verify_mvp.py              # 10 PASS / 0 SKIP
+pytest -q -m "not gpu"                    # 435 passed / 4 deselected
+pytest -q -m gpu                          # 真卡机器：4 passed（无 GPU 自动 skip）
+python scripts/verify_mvp.py              # 10 PASS / 0 FAIL
 python scripts/spike_process.py            # 需真实终端：16/16 PASS(无控制台时 2 条 SKIP)
 python scripts/bench_overhead.py          # within budget(见 17.1)
 powershell -File scripts/check.ps1        # 以上全部串起来
 ```
+
+### 25.4 真机复测与硬化（2026-12-25）
+
+本机环境：Windows 11 / RTX 3090（24 GiB，驱动 610.88，nvidia-smi CUDA UMD 13.3）/ Python 3.11.9（独立 ASCII venv 安装依赖）+ 真实 `labbox run`。发现的每个问题都先复现再修复，并补回归测试（测试数 423 → 439）：
+
+| 问题（均已复现） | 修复与验证 |
+| --- | --- |
+| **`labbox doctor --check-llm` 从不发请求**：只调用 `describe()` 并打印 `reachable: ...`，对死端点 `http://127.0.0.1:1/v1` 仍 exit 0 | 新增 `OpenAICompatibleProvider.probe()` 真实发送只读 `GET {base_url}/models`（带鉴权、错误摘要脱敏、回环绕过代理）；死端点 exit 1 并报 problem，本机临时 HTTP `/v1/models` 返回 200 时 exit 0 且显示 `reachable: GET /models -> HTTP 200` |
+| **`SmiBackend.static_info()` 在本机始终为空**：`--format=csv,noheader,MiB` 被当前 nvidia-smi 拒绝（`Format modifier is not recognized`，exit 2），导致仅靠 nvidia-smi 时回退完全不可用 | 改为 `--format=csv,noheader,nounits`（内存仍为整数 MiB 并换算为 bytes）；nvidia-smi 缺失时回退 Windows `System32` 路径；真卡复测返回 RTX 3090 / 24576 MiB / 610.88 |
+| **`SmiBackend.sample()` 把 `memory.used`（MiB）直接当字节返回**：实测 NVML `1657847808` 而 SMI `1332`，相差 1048576 倍 | 改为 `_mib_to_bytes`；真卡复测 SMI 与 NVML 同为约 1.2–1.5 GB 字节量级，总显存与 `static_info().vram_bytes` 一致 |
+| **`_direction_from_name("mapping_loss")` 判成 maximize**（`mapping` 误匹配 `map` 前缀），与同文件注释矛盾 | 改为汇总所有分段：minimize token 优先，`map` 仅匹配独立 `map` 或 `map50` 类形式；`accuracy_loss`/`mapping_loss` → minimize，`mAP`/`map50` → maximize |
+| **百分比口径指标的 delta 显示放大 100 倍**：`accuracy 70 → 71` 显示 `+100pp` | `_delta_text` 依据两侧数值判断分数口径（0–1 → ×100）或百分数口径（0–100 → 直接 pp）；实测 `acc 0.85 → 0.81` 显示 `-4pp`，`70→71` 显示 `+1pp` |
+| **`deps_reproducible` 恒为 `partial`**：`rules.py` 查找 `package_source` 里的 `lock`，但采集器从未写入锁文件信息 | `EnvironmentCollector` 检测 `uv.lock`/`poetry.lock`/`pdm.lock`/`Pipfile.lock`/`requirements.lock`/`conda-lock.*` 或全量 `==` 固定的 `requirements.txt` 并写入 `package_source`；规则据此判 `ok` 并在 reason 中列出锁文件 |
+| **小文件摘要违反 §8.4**：规格要求 <128 B 文件“只算一次完整 hash”，实现却拆成 head64 + 尾部剩余字节两份 hash | `_head_tail` 对 `<128 B` 文件整体计算一次 `sha256`（`head_digest`，`tail_digest=None`）；`>=128 B` 维持首尾各 64 B |
+| **真卡主机上 `verify_mvp.py` 第 7 条恒 FAIL**：脚本直接检查正常 run 的 GPU collector，在 3090 开发机上反而报 `gpus=1 collector=ok` | 第 7 条改为显式执行 `labbox run --no-gpu` 并核验 `collector=disabled, gpus=[], report.html`；本机 3090 上恢复 `10 PASS / 0 FAIL`（CI 无 GPU 主机同样通过） |
+| **`pytest -m gpu` 选不到任何测试**（435 deselected），与 pyproject marker、CI 注释和 CHANGELOG 承诺不符 | 新增 `tests/integration/test_gpu_real.py`（`pytestmark = pytest.mark.gpu`，无 GPU 自动 skip）：真实 NVML、真实 SMI（静态信息 + 字节单位）、真实 `HardwareSampler`、真实 CLI run 记录 GPU 环境与采样；本机 3090 上 `4 passed` |
+| **`OpenAICompatibleProvider` 请求回环端点在系统/环境代理开启时会被代理劫持**（默认本地 vLLM/Ollama 地址正是 `127.0.0.1:8000`） | `explain` 与 `probe` 对回环 `base_url` 设置 `trust_env=False`，外部端点不变 |
+| 非 TTY/管道下 Rich 按 80 列折断长路径，`report` 输出把 `report.html` 拆成两行，导致 `test_report_command_regenerates_the_page` 失败，也破坏复制粘贴 | CLI 两个 `Console` 启用 `soft_wrap=True`（实测表格输出不变）；完整测试恢复全绿 |
+| `package_source` 为 `None` 时 `source.lower()` 判断会抛 `AttributeError`（改造中暴露） | 显式 `or ""` 兜底并由回归测试覆盖 |
+| 源码运行测试/类型检查在中文路径下依赖 editable install（`.pth` cp936 坑） | `pyproject.toml` 补 `[tool.pytest.ini_options] pythonpath = ["src", "tests"]`；CI / `check.ps1` 的格式门禁统一到 `src tests scripts examples` 并格式化存量文件 |
+
+真机端到端（3090，临时项目）：`labbox init` → `run --name gpu-run`（记录 RTX 3090、驱动 610.88、NVML CUDA 13.3、GPU 采样 23%/1.5 GB/49°C/29.7 W、14 个落盘文件）→ `run --no-gpu` → `compare`（硬件差异、参数差异、`acc -4pp`、confounder `multiple_variables_changed`）→ `report` 单行路径输出。

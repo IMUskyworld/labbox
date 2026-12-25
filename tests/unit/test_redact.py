@@ -80,9 +80,7 @@ def test_error_message_never_carries_a_key(redactor: Redactor) -> None:
     from labbox.domain.common import ErrorInfo
 
     secret = "sk-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"
-    error = ErrorInfo.from_exception(
-        RuntimeError(f"auth failed for {secret}"), component="llm", redact=(secret,)
-    )
+    error = ErrorInfo.from_exception(RuntimeError(f"auth failed for {secret}"), component="llm", redact=(secret,))
     assert secret not in error.message
     assert "***" in error.message
 

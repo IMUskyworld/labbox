@@ -11,11 +11,13 @@ supposed to leave untouched.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from labbox.domain.metrics import GpuSample
@@ -175,7 +177,7 @@ class SmiBackend:
     name = "nvidia-smi"
 
     def __init__(self, executable: str | None = None) -> None:
-        self.executable = executable or shutil.which("nvidia-smi")
+        self.executable = executable or _find_smi()
         self._reason: str | None = None
 
     def open(self) -> tuple[bool, str | None]:
@@ -209,7 +211,9 @@ class SmiBackend:
         return True, completed.stdout or ""
 
     def static_info(self) -> list[GpuStatic]:
-        ok, out = self._call(["--query-gpu=name,memory.total,uuid,driver_version", "--format=csv,noheader,MiB"])
+        # `--format=csv,noheader,MiB` is rejected by current nvidia-smi ("Format modifier is
+        # not recognized"); `nounits` prints memory.total as an integer MiB count on every driver.
+        ok, out = self._call(["--query-gpu=name,memory.total,uuid,driver_version", "--format=csv,noheader,nounits"])
         if not ok:
             return []
         result: list[GpuStatic] = []
@@ -250,7 +254,7 @@ class SmiBackend:
                 GpuSample(
                     index=index,
                     utilization_percent=_to_float(parts[1]) if len(parts) > 1 else None,
-                    memory_used_bytes=_to_int(parts[2]) if len(parts) > 2 else None,
+                    memory_used_bytes=_mib_to_bytes(_to_int(parts[2])) if len(parts) > 2 else None,
                     memory_total_bytes=_mib_to_bytes(_to_int(parts[3])) if len(parts) > 3 else None,
                     temperature_c=_to_float(parts[4]) if len(parts) > 4 else None,
                     power_w=_to_float(parts[5]) if len(parts) > 5 else None,
@@ -365,11 +369,22 @@ def _decode(value: Any) -> str:
 
 def _compute_capability(nvml: Any, handle: Any) -> str | None:
     try:
-        major = nvml.nvmlDeviceGetCudaComputeCapability(handle)[0]
-        minor = nvml.nvmlDeviceGetCudaComputeCapability(handle)[1]
+        major, minor = nvml.nvmlDeviceGetCudaComputeCapability(handle)
         return f"{major}.{minor}"
     except Exception:
         return None
+
+
+def _find_smi() -> str | None:
+    """Locate nvidia-smi on PATH, falling back to System32 on Windows (PATH may omit it)."""
+    found = shutil.which("nvidia-smi")
+    if found:
+        return found
+    if os.name == "nt":
+        candidate = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32" / "nvidia-smi.exe"
+        if candidate.is_file():
+            return str(candidate)
+    return None
 
 
 def _mib_to_bytes(mib: int | None) -> int | None:

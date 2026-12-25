@@ -231,9 +231,7 @@ def test_non_json_output_is_rejected_not_half_shown() -> None:
 
 
 def test_bad_confidence_fails_validation() -> None:
-    result = parse_explain_result(
-        json.dumps({"summary": "s", "hypotheses": [{"text": "t", "confidence": "certain"}]})
-    )
+    result = parse_explain_result(json.dumps({"summary": "s", "hypotheses": [{"text": "t", "confidence": "certain"}]}))
     assert result.validation_errors, "an out-of-vocabulary confidence must not pass"
 
 
@@ -348,9 +346,7 @@ def test_http_error_is_reported_structurally() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500, text="boom")
 
-    provider = OpenAICompatibleProvider(
-        base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler)
-    )
+    provider = OpenAICompatibleProvider(base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler))
     with pytest.raises(LabBoxError) as excinfo:
         provider.explain(make_context())
     assert "500" in excinfo.value.message
@@ -360,9 +356,7 @@ def test_malformed_response_is_not_shown_as_analysis() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"no_choices": True})
 
-    provider = OpenAICompatibleProvider(
-        base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler)
-    )
+    provider = OpenAICompatibleProvider(base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler))
     with pytest.raises(LabBoxError) as excinfo:
         provider.explain(make_context())
     assert excinfo.value.code == "LLM_OUTPUT_INVALID"
@@ -372,9 +366,73 @@ def test_connection_failure_does_not_raise_unhandled() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
-    provider = OpenAICompatibleProvider(
-        base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler)
-    )
+    provider = OpenAICompatibleProvider(base_url="http://x/v1", model="m", transport=httpx.MockTransport(handler))
     with pytest.raises(LabBoxError) as excinfo:
         provider.explain(make_context())
     assert excinfo.value.code == "LLM_REQUEST_FAILED"
+
+
+def test_provider_probe_actually_calls_models_endpoint() -> None:
+    seen: dict[str, Any] = {}
+
+    def ok_handler(request: httpx.Request) -> httpx.Response:
+        seen["method"] = request.method
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers.get("authorization")
+        return httpx.Response(200, json={"data": []})
+
+    provider = OpenAICompatibleProvider(
+        base_url="http://127.0.0.1:9/v1",
+        model="m",
+        api_key="sk-secret-token-value",
+        transport=httpx.MockTransport(ok_handler),
+    )
+    reachable, detail = provider.probe()
+    assert reachable is True and "200" in detail
+    assert seen == {
+        "method": "GET",
+        "url": "http://127.0.0.1:9/v1/models",
+        "auth": "Bearer sk-secret-token-value",
+    }
+
+    def reject(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, text="unauthorized for sk-secret-token-value")
+
+    provider2 = OpenAICompatibleProvider(
+        base_url="http://127.0.0.1:9/v1",
+        model="m",
+        api_key="sk-secret-token-value",
+        transport=httpx.MockTransport(reject),
+    )
+    ok2, detail2 = provider2.probe()
+    assert ok2 is False and "401" in detail2 and "sk-secret-token-value" not in detail2
+
+
+def test_openai_provider_loopback_bypasses_env_proxy(monkeypatch) -> None:
+    real_async_client = httpx.AsyncClient
+    real_client = httpx.Client
+    async_trust: list[bool] = []
+    sync_trust: list[bool] = []
+
+    def async_factory(*args, **kwargs):
+        async_trust.append(kwargs.get("trust_env", True))
+        kwargs["transport"] = httpx.MockTransport(
+            lambda req: httpx.Response(
+                200, json={"choices": [{"message": {"content": json.dumps({"summary": "ok", "facts": []})}}]}
+            )
+        )
+        return real_async_client(*args, **kwargs)
+
+    def sync_factory(*args, **kwargs):
+        sync_trust.append(kwargs.get("trust_env", True))
+        kwargs["transport"] = httpx.MockTransport(lambda req: httpx.Response(200, json={"data": []}))
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "AsyncClient", async_factory)
+    monkeypatch.setattr(httpx, "Client", sync_factory)
+    for base in ("http://127.0.0.1:8000/v1", "http://localhost:8000/v1", "https://api.example.com/v1"):
+        provider = OpenAICompatibleProvider(base_url=base, model="m")
+        provider.explain(make_context())
+        provider.probe()
+    assert async_trust == [False, False, True]
+    assert sync_trust == [False, False, True]

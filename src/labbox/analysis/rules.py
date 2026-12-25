@@ -433,15 +433,19 @@ def score_reproducibility(bundle: RunBundle) -> Reproducibility:
             )
         )
     else:
-        source = environment.package_source if environment is not None else ""
-        lockfile = source or ""
-        lockfile = lockfile if "lock" in lockfile.lower() else None
+        source = (environment.package_source if environment is not None else "") or ""
+        lowered = source.lower()
+        lockfile = source if ("lock" in lowered or "pinned" in lowered) else None
         checks.append(
             ReproCheck(
                 id="deps_reproducible",
                 state=ReproState.OK if lockfile else ReproState.PARTIAL,
                 reason=f"{len(packages)} package version(s) recorded"
-                + ("" if lockfile else "; no lockfile, so a rebuild may resolve differently"),
+                + (
+                    f"; {source.split(';')[-1].strip()}"
+                    if lockfile
+                    else "; no lockfile, so a rebuild may resolve differently"
+                ),
             )
         )
 
@@ -490,12 +494,18 @@ def score_reproducibility(bundle: RunBundle) -> Reproducibility:
 
     gpus = environment.gpus if environment is not None else []
     if gpus and environment is not None and environment.cuda.driver:
+        cuda_known = environment.cuda.runtime or environment.cuda.nvml
+        if environment.cuda.runtime:
+            cuda_note = f"torch CUDA {environment.cuda.runtime}"
+        elif environment.cuda.nvml:
+            cuda_note = f"driver CUDA {environment.cuda.nvml} (torch runtime not recorded)"
+        else:
+            cuda_note = "CUDA version unknown"
         checks.append(
             ReproCheck(
                 id="hardware_identified",
-                state=ReproState.OK if environment.cuda.runtime else ReproState.PARTIAL,
-                reason=f"{len(gpus)} GPU(s), driver {environment.cuda.driver}"
-                + (", CUDA runtime unknown" if not environment.cuda.runtime else ""),
+                state=ReproState.OK if cuda_known else ReproState.PARTIAL,
+                reason=f"{len(gpus)} GPU(s), driver {environment.cuda.driver}, {cuda_note}",
             )
         )
     elif environment is not None and environment.host.cpu_model:

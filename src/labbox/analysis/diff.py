@@ -39,15 +39,25 @@ MAXIMIZE_TOKENS = ("acc", "f1", "bleu", "rouge", "iou", "precision", "recall", "
 
 
 def _direction_from_name(name: str) -> str | None:
-    """Guess the direction from a metric name, or return ``None`` to say nothing."""
-    for segment in re.split(r"[^0-9a-z]+", name.lower()):
-        if not segment:
-            continue
-        if any(segment.startswith(token) for token in MINIMIZE_TOKENS):
-            return "minimize"
-        if any(segment.startswith(token) for token in MAXIMIZE_TOKENS):
-            return "maximize"
+    """Guess the direction from a metric name, or return ``None`` to say nothing.
+
+    Minimize tokens win over maximize tokens across all segments, so ``mapping_loss`` (and
+    ``accuracy_loss``) stay losses instead of being captured by the ``acc``/``map`` prefix.
+    ``map`` only matches the standalone segment or ``map50``-style variants, never
+    ``mapping``.
+    """
+    segments = [segment for segment in re.split(r"[^0-9a-z]+", name.lower()) if segment]
+    if any(any(_segment_matches(segment, token) for token in MINIMIZE_TOKENS) for segment in segments):
+        return "minimize"
+    if any(any(_segment_matches(segment, token) for token in MAXIMIZE_TOKENS) for segment in segments):
+        return "maximize"
     return None
+
+
+def _segment_matches(segment: str, token: str) -> bool:
+    if token == "map":
+        return segment == "map" or (segment.startswith("map") and segment[3:4].isdigit())
+    return segment.startswith(token)
 
 
 def _text(value: Any) -> str:
@@ -467,7 +477,7 @@ class DiffEngine:
                     left_repr=_text(left_value),
                     right_repr=_text(right_value),
                     delta=delta,
-                    delta_repr=_delta_text(name, delta, improved),
+                    delta_repr=_delta_text(name, delta, improved, left_value, right_value),
                     sources=["metrics.json"],
                     confidence="high" if improved is not None else "unknown",
                     severity=Severity.INFO,
@@ -544,14 +554,31 @@ def _short(value: Any) -> Any:
     return value[:12] + "..." + value[-6:]
 
 
-def _delta_text(name: str, delta: float, improved: bool | None) -> str:
+def _delta_text(
+    name: str, delta: float, improved: bool | None, left: float | None = None, right: float | None = None
+) -> str:
     """A signed delta with a verdict only when one is actually justified.
 
     ``improved=None`` means "nobody recorded which way is better". Printing "worse" then
     would be a fabrication, and printing nothing but the number would still be honest.
+
+    Percentage-point scaling needs the values: ``accuracy`` can be stored as a fraction
+    (0.70 → 0.71, +1pp) or as a percentage number (70 → 71, also +1pp). Scaling blindly
+    turned a 1-point rise on a 0–100 scale into "+100pp".
     """
-    unit = "pp" if name.lower().startswith(("acc", "f1", "map", "iou")) and abs(delta) <= 1.0 else ""
-    scaled = delta * 100 if unit == "pp" else delta
+    unit = ""
+    scaled = delta
+    if name.lower().startswith(("acc", "f1", "map", "iou")):
+        if left is not None and right is not None:
+            if 0.0 <= left <= 1.0 and 0.0 <= right <= 1.0:
+                unit = "pp"
+                scaled = delta * 100
+            elif 0.0 <= left <= 100.0 and 0.0 <= right <= 100.0:
+                unit = "pp"
+                scaled = delta
+        elif abs(delta) <= 1.0:
+            unit = "pp"
+            scaled = delta * 100
     sign = "+" if scaled >= 0 else ""
     verdict = "" if improved is None else " (better)" if improved else " (worse)"
     return f"{sign}{scaled:.4g}{unit}{verdict}"

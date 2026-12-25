@@ -55,11 +55,7 @@ def main() -> int:
     checkpoint = out / "best.pt"
     payload = bytes(random.Random(args.seed or 0).getrandbits(8) for _ in range(4096))
     checkpoint.write_bytes(payload)
-    print(
-        json.dumps(
-            {"final_accuracy": EPOCHS[(args.epochs - 1) % len(EPOCHS)][1], "checkpoint": str(checkpoint)}
-        )
-    )
+    print(json.dumps({"final_accuracy": EPOCHS[(args.epochs - 1) % len(EPOCHS)][1], "checkpoint": str(checkpoint)}))
     print(f"wrote {checkpoint} ({checkpoint.stat().st_size} bytes) in {os.getcwd()}")
     return 0
 

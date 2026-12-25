@@ -59,9 +59,7 @@ def test_unsupported_formats_are_skipped_with_a_reason(tmp_path: Path, config: L
     assert any("bad.yaml" in path for path in skipped), skipped
 
 
-def test_command_line_overrides_config_and_both_sources_are_kept(
-    tmp_path: Path, config: LabboxConfig
-) -> None:
+def test_command_line_overrides_config_and_both_sources_are_kept(tmp_path: Path, config: LabboxConfig) -> None:
     (tmp_path / "base.yaml").write_text("train:\n  batch_size: 64\n", encoding="utf-8")
     argv = ["python", "train.py", "--batch-size", "128"]
     result = extractor(tmp_path, config, files=["base.yaml"], argv=argv).extract()
@@ -135,9 +133,7 @@ def test_an_invalid_drop_pattern_is_reported_not_fatal(tmp_path: Path, config: L
 def test_config_path_mentioned_in_argv_is_picked_up(tmp_path: Path, config: LabboxConfig) -> None:
     (tmp_path / "configs").mkdir()
     (tmp_path / "configs" / "base.yaml").write_text("train:\n  epochs: 90\n", encoding="utf-8")
-    result = extractor(
-        tmp_path, config, argv=["python", "train.py", "--config", "configs/base.yaml"]
-    ).extract()
+    result = extractor(tmp_path, config, argv=["python", "train.py", "--config", "configs/base.yaml"]).extract()
     assert result.as_map()["train.epochs"].value == 90
     assert "configs/base.yaml" in result.files_read
 

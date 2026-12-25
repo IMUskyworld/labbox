@@ -186,8 +186,20 @@ def test_report_command_regenerates_the_page(project: Path) -> None:
 
 def test_report_survives_a_failed_and_interrupted_run(project: Path) -> None:
     failed = invoke(
-        "run", "--name", "broken", "--dataset", "data", "--",
-        sys.executable, "train.py", "--epochs", "2", "--fail-at", "2", "--out", "o3",
+        "run",
+        "--name",
+        "broken",
+        "--dataset",
+        "data",
+        "--",
+        sys.executable,
+        "train.py",
+        "--epochs",
+        "2",
+        "--fail-at",
+        "2",
+        "--out",
+        "o3",
         cwd=project,
     )
     assert failed.returncode == 7, "the record is written even though the training command failed"

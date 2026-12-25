@@ -29,6 +29,14 @@ SYSTEM_PROMPT = (
 
 #: Opening fence only. The block is then scanned by the brace matcher, so nesting works.
 _JSON_FENCE_START = re.compile(r"```(?:json|jsonc|json5)?[ \t]*\r?\n?", re.IGNORECASE)
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _trust_env_for(url: str) -> bool:
+    """Loopback endpoints (local vLLM/LM Studio/Ollama) must bypass system/env HTTP proxies."""
+    from urllib.parse import urlsplit
+
+    return (urlsplit(url).hostname or "").lower() not in _LOOPBACK_HOSTS
 
 
 class LLMProvider(Protocol):
@@ -95,6 +103,29 @@ class OpenAICompatibleProvider:
     def describe(self) -> str:
         return f"{self.name} {self.base_url} model={self.model}"
 
+    def probe(self) -> tuple[bool, str]:
+        """Check the endpoint really answers, using a read-only ``GET /models`` request."""
+        import httpx
+
+        url = f"{self.base_url}/models"
+        headers: dict[str, str] = {}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        kwargs: dict[str, Any] = {
+            "timeout": min(self.timeout_seconds, 10.0),
+            "trust_env": _trust_env_for(url),
+        }
+        if self._transport is not None:
+            kwargs["transport"] = self._transport
+        try:
+            with httpx.Client(**kwargs) as client:
+                response = client.get(url, headers=headers)
+        except Exception as exc:
+            return False, f"request failed: {type(exc).__name__}: {exc}"
+        if response.status_code >= 400:
+            return False, f"GET /models -> HTTP {response.status_code}: {_clip(response.text, secret=self.api_key)}"
+        return True, f"GET /models -> HTTP {response.status_code}"
+
     def explain(self, context: ExplainContext) -> ExplainResult:
         return asyncio.run(self._explain_async(context))
 
@@ -114,10 +145,10 @@ class OpenAICompatibleProvider:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        client_kwargs: dict[str, Any] = {"timeout": self.timeout_seconds}
+        url = f"{self.base_url}/chat/completions"
+        client_kwargs: dict[str, Any] = {"timeout": self.timeout_seconds, "trust_env": _trust_env_for(url)}
         if self._transport is not None:
             client_kwargs["transport"] = self._transport
-        url = f"{self.base_url}/chat/completions"
         try:
             async with httpx.AsyncClient(**client_kwargs) as client:
                 response = await client.post(url, json=body, headers=headers)

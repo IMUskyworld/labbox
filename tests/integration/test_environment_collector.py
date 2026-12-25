@@ -28,9 +28,7 @@ def collector(project) -> EnvironmentCollector:
 def test_probe_reads_the_training_interpreter_not_labboxes_own_state(collector) -> None:
     snapshot = collector.collect(argv=[sys.executable, "train.py"], probe_target=target_for(sys.executable))
     assert snapshot.python.version.startswith("3.")
-    assert snapshot.python.executable.lower().endswith("python.exe") or snapshot.python.executable.endswith(
-        "python"
-    )
+    assert snapshot.python.executable.lower().endswith("python.exe") or snapshot.python.executable.endswith("python")
     assert snapshot.collectors["python_packages"] in {
         CollectorStatus.OK.value,
         CollectorStatus.PARTIAL.value,
@@ -59,9 +57,7 @@ def test_secrets_never_reach_the_snapshot(collector) -> None:
         "CUDA_VISIBLE_DEVICES": "0",
         "PYTHONHASHSEED": "0",
     }
-    snapshot = collector.collect(
-        argv=[sys.executable, "train.py"], env=env, probe_target=target_for(sys.executable)
-    )
+    snapshot = collector.collect(argv=[sys.executable, "train.py"], env=env, probe_target=target_for(sys.executable))
     assert "OPENAI_API_KEY" not in snapshot.env.entries
     assert "OPENAI_API_KEY" in snapshot.env.redacted_names
     assert "hunter2" not in repr(snapshot.model_dump(mode="json"))

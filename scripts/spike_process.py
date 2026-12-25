@@ -94,9 +94,7 @@ check(
 TMP.joinpath("out.log").write_bytes(b"")
 res, _ = run([PY, "-c", "import sys; sys.stderr.write('x'*(400*1024)); sys.stderr.flush(); print('alive')"])
 stdout_text = (TMP / "out.log").read_bytes().decode("utf-8", "replace")
-check(
-    "400KB stderr does not deadlock", "alive" in stdout_text and res.exit_code == 0, f"code={res.exit_code}"
-)
+check("400KB stderr does not deadlock", "alive" in stdout_text and res.exit_code == 0, f"code={res.exit_code}")
 
 # --- 3. exit codes -----------------------------------------------------------
 cases = {
@@ -217,6 +215,7 @@ if os.name == "nt" and has_console():
     print(f"      console code page: {os.environ.get('PYTHONIOENCODING')} / child got CTRL_C_EVENT")
 else:
     print("SKIP  Ctrl+C case: no interactive console attached (run on a real terminal)")
+
 
 # --- 6. full CLI: does an interrupted run still FINALIZE? --------------------
 def cli_interrupt_case() -> None:

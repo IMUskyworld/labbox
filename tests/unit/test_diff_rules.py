@@ -149,12 +149,8 @@ def diff(store: FilesystemStore, left: RunBundle, right: RunBundle):
 
 
 def test_identical_runs_produce_no_changed_facts(store: FilesystemStore) -> None:
-    left = make_bundle(
-        store, "same1", metrics={"final": {"accuracy": 0.8}}, datasets=[dataset_entry("sha256:aaa")]
-    )
-    right = make_bundle(
-        store, "same2", metrics={"final": {"accuracy": 0.8}}, datasets=[dataset_entry("sha256:aaa")]
-    )
+    left = make_bundle(store, "same1", metrics={"final": {"accuracy": 0.8}}, datasets=[dataset_entry("sha256:aaa")])
+    right = make_bundle(store, "same2", metrics={"final": {"accuracy": 0.8}}, datasets=[dataset_entry("sha256:aaa")])
     result = diff(store, left, right)
     assert [f.path for f in result.facts] == [], "two identical runs must produce no facts at all"
     assert result.unchanged, "equality is reported as unchanged, not as silence"
@@ -164,9 +160,7 @@ def test_identical_runs_produce_no_changed_facts(store: FilesystemStore) -> None
 
 def test_git_commit_change_is_a_high_severity_code_fact(store: FilesystemStore) -> None:
     left = make_bundle(store, "c1")
-    right = make_bundle(
-        store, "c2", environment=base_environment(git={"commit": "b" * 40, "short_commit": "bbbbbbb"})
-    )
+    right = make_bundle(store, "c2", environment=base_environment(git={"commit": "b" * 40, "short_commit": "bbbbbbb"}))
     result = diff(store, left, right)
     fact = next(f for f in result.facts if f.path == "git.commit")
     assert fact.kind is DiffKind.CHANGED
@@ -298,9 +292,7 @@ def test_explicit_recorded_direction_beats_the_name_heuristic(store: FilesystemS
 def test_nested_metric_names_use_their_own_segment(store: FilesystemStore) -> None:
     left = make_bundle(store, "n1", metrics={"final": {"train/val_accuracy": 0.5}})
     right = make_bundle(store, "n2", metrics={"final": {"train/val_accuracy": 0.8}})
-    fact = next(
-        f for f in diff(store, left, right).metric_deltas if f.path == "metrics.train/val_accuracy"
-    )
+    fact = next(f for f in diff(store, left, right).metric_deltas if f.path == "metrics.train/val_accuracy")
     assert "better" in (fact.delta_repr or "")
 
 
@@ -354,9 +346,7 @@ def test_reproducibility_band_and_checklist(store: FilesystemStore) -> None:
     assert score.band.value in {"medium", "high"}
     assert score.score > 55
 
-    bad = make_bundle(
-        store, "r2", environment=base_environment(git={"has_repo": False, "commit": None}), datasets=[]
-    )
+    bad = make_bundle(store, "r2", environment=base_environment(git={"has_repo": False, "commit": None}), datasets=[])
     low = score_reproducibility(bad)
     assert low.state_of("code_locatable") is ReproState.MISSING
     assert low.state_of("data_verifiable") is ReproState.MISSING
@@ -397,9 +387,7 @@ def test_interrupted_and_incomplete_runs_still_diagnose(store: FilesystemStore) 
     bundle = make_bundle(
         store,
         "killed",
-        record=base_record(
-            "20260922-150000-killed", status="running", exit_code=None, exit_meaning="unknown"
-        ),
+        record=base_record("20260922-150000-killed", status="running", exit_code=None, exit_meaning="unknown"),
         environment=None,
     )
     diagnostics = run_diagnostics(bundle)
@@ -461,3 +449,65 @@ def test_result_serializes_for_reports(store: FilesystemStore) -> None:
     assert payload["diagnostics"]
     restored = type(result).model_validate(payload)
     assert restored.facts[0].id in restored.diagnostics[0].fact_ids or restored.diagnostics
+
+
+# --- 2026-12-25 hardening regressions ----------------------------------------
+
+
+def test_metric_name_direction_handles_loss_suffixes_and_plain_map() -> None:
+    from labbox.analysis.diff import _direction_from_name
+
+    assert _direction_from_name("mapping_loss") == "minimize"
+    assert _direction_from_name("accuracy_loss") == "minimize"
+    assert _direction_from_name("val_loss") == "minimize"
+    assert _direction_from_name("accuracy") == "maximize"
+    assert _direction_from_name("mAP") == "maximize"
+    assert _direction_from_name("map50") == "maximize"
+    assert _direction_from_name("thing") is None
+
+
+def test_percent_scale_accuracy_delta_is_not_inflated(store: FilesystemStore) -> None:
+    left = make_bundle(store, "p1", metrics={"final": {"accuracy": 70.0}})
+    right = make_bundle(store, "p2", metrics={"final": {"accuracy": 71.0}})
+    fact = next(f for f in diff(store, left, right).metric_deltas if f.path == "metrics.accuracy")
+    assert fact.delta == pytest.approx(1.0)
+    assert fact.delta_repr == "+1pp (better)"
+
+    frac_left = make_bundle(store, "f1", metrics={"final": {"accuracy": 0.70}})
+    frac_right = make_bundle(store, "f2", metrics={"final": {"accuracy": 0.71}})
+    frac = next(f for f in diff(store, frac_left, frac_right).metric_deltas if f.path == "metrics.accuracy")
+    assert frac.delta_repr == "+1pp (better)"
+
+
+def test_deps_reproducible_ok_when_lockfile_or_pinned_manifest_recorded(store: FilesystemStore) -> None:
+    locked = base_environment(package_source="importlib.metadata (probe subprocess); lockfile: uv.lock")
+    bundle = make_bundle(store, "lock1", environment=locked)
+    check = score_reproducibility(bundle).state_of("deps_reproducible")
+    assert check is ReproState.OK
+    reason = next(c.reason for c in score_reproducibility(bundle).checklist if c.id == "deps_reproducible")
+    assert "uv.lock" in reason
+
+    unlocked = base_environment(package_source="importlib.metadata (probe subprocess)")
+    bundle2 = make_bundle(store, "lock2", environment=unlocked)
+    assert score_reproducibility(bundle2).state_of("deps_reproducible") is ReproState.PARTIAL
+
+
+def test_detect_pinned_manifest(tmp_path) -> None:
+    from labbox.recorder.environment import _detect_pinned_manifest
+
+    assert _detect_pinned_manifest(tmp_path) is None
+    (tmp_path / "requirements.txt").write_text("numpy>=1.26\n", encoding="utf-8")
+    assert _detect_pinned_manifest(tmp_path) is None
+    (tmp_path / "requirements.txt").write_text("# pinned\nnumpy==1.26.4\n-r extra.txt\n", encoding="utf-8")
+    assert _detect_pinned_manifest(tmp_path) == "pinned manifest: requirements.txt"
+    (tmp_path / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+    assert _detect_pinned_manifest(tmp_path) == "lockfile: uv.lock"
+
+
+def test_hardware_identified_uses_nvml_cuda_when_torch_runtime_missing(store: FilesystemStore) -> None:
+    env = base_environment(cuda={"runtime": None, "driver": "610.88", "nvml": "13.3"})
+    bundle = make_bundle(store, "nvml1", environment=env)
+    score = score_reproducibility(bundle)
+    assert score.state_of("hardware_identified") is ReproState.OK
+    reason = next(c.reason for c in score.checklist if c.id == "hardware_identified")
+    assert "13.3" in reason

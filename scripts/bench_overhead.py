@@ -31,9 +31,7 @@ def cli() -> list[str]:
     ModuleNotFoundError (DEVELOPMENT.md §16.3), so the probe is part of the check.
     """
     if CONSOLE.is_file():
-        probe = subprocess.run(
-            [str(CONSOLE), "--help"], capture_output=True, shell=False, check=False, cwd=str(REPO)
-        )
+        probe = subprocess.run([str(CONSOLE), "--help"], capture_output=True, shell=False, check=False, cwd=str(REPO))
         if probe.returncode in (0, 2):
             return [str(CONSOLE)]
     return [sys.executable, str(SHIM)]
@@ -85,9 +83,7 @@ def main() -> int:
 
         cold_interval = "--sample-interval=600"  # effectively disables the sampling loop
         startup = min(measure([*cli(), "--help"], workspace, clean) for _ in range(args.repeats))
-        short_bare = min(
-            measure(train(args.short_epochs, 0.02), workspace, clean) for _ in range(args.repeats)
-        )
+        short_bare = min(measure(train(args.short_epochs, 0.02), workspace, clean) for _ in range(args.repeats))
         short_wrapped = min(
             measure(
                 labbox_run(args.short_epochs, 0.02, "--dataset", "data", cold_interval),
@@ -97,8 +93,7 @@ def main() -> int:
             for _ in range(args.repeats)
         )
         no_hash = min(
-            measure(labbox_run(args.short_epochs, 0.02, cold_interval), workspace, clean)
-            for _ in range(args.repeats)
+            measure(labbox_run(args.short_epochs, 0.02, cold_interval), workspace, clean) for _ in range(args.repeats)
         )
         long_bare = min(measure(train(args.long_epochs, args.sleep), workspace, clean) for _ in range(args.repeats))
         long_wrapped = min(

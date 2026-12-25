@@ -41,16 +41,22 @@ dev = [
 [project.scripts]
 labbox = "labbox.cli.main:main"
 
-# [project.urls] is added once the public repository URL is known.
+[project.urls]
+Homepage = "https://github.com/IMUskyworld/labbox"
+Repository = "https://github.com/IMUskyworld/labbox"
+Issues = "https://github.com/IMUskyworld/labbox/issues"
+Changelog = "https://github.com/IMUskyworld/labbox/blob/main/CHANGELOG.md"
+Documentation = "https://github.com/IMUskyworld/labbox/blob/main/DEVELOPMENT.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/labbox"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "tests"]
 addopts = "-q --color=no"
 markers = [
-    "gpu: requires a real NVIDIA GPU and driver (skipped by default)",
+    "gpu: requires a real NVIDIA GPU and driver (auto-skipped when no GPU is present)",
     "slow: takes more than a few seconds",
 ]
 filterwarnings = ["error::DeprecationWarning:labbox.*"]

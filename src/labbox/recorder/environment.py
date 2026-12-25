@@ -236,6 +236,9 @@ class EnvironmentCollector:
         snapshot.frameworks = {k: (v if isinstance(v, str) else None) for k, v in frameworks.items()}
         snapshot.packages = {str(k): str(v) for k, v in packages.items()}
         snapshot.package_source = "importlib.metadata (probe subprocess)"
+        manifest_note = _detect_pinned_manifest(self.project_root)
+        if manifest_note:
+            snapshot.package_source = f"{snapshot.package_source}; {manifest_note}"
         snapshot.interpreter_probe = Collected(status=CollectorStatus.OK, value=data, duration_ms=probe.duration_ms)
         status = CollectorStatus.OK if frameworks else CollectorStatus.PARTIAL
         snapshot.collectors["python_packages"] = status.value
@@ -342,6 +345,43 @@ def _detect_cudnn(packages: Mapping[str, str]) -> str | None:
         lowered = name.lower()
         if "cudnn" in lowered:
             return version
+    return None
+
+
+_LOCKFILE_NAMES = (
+    "uv.lock",
+    "poetry.lock",
+    "pdm.lock",
+    "Pipfile.lock",
+    "requirements.lock",
+    "conda-lock.yml",
+    "conda-lock.yaml",
+)
+
+
+def _detect_pinned_manifest(project_root: Path) -> str | None:
+    """Report a lockfile or fully pinned requirements.txt, for the deps_reproducible check.
+
+    ``score_reproducibility`` already looks for "lock" in ``package_source``, but nothing
+    ever put that information there, so the check was permanently ``partial``.
+    """
+    for name in _LOCKFILE_NAMES:
+        if (project_root / name).is_file():
+            return f"lockfile: {name}"
+    requirements = project_root / "requirements.txt"
+    if requirements.is_file():
+        try:
+            lines = requirements.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None
+        pinned: list[str] = []
+        for raw in lines:
+            line = raw.split("#", 1)[0].strip()
+            if not line or line.startswith("-"):
+                continue
+            pinned.append(line)
+        if pinned and all("==" in line for line in pinned):
+            return "pinned manifest: requirements.txt"
     return None
 
 

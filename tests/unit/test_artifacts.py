@@ -121,9 +121,7 @@ def test_copy_refuses_to_escape_the_run_directory(tmp_path: Path, config: Labbox
     assert not (tmp_path.parent / "escape.pt").exists()
 
 
-def test_copy_streams_instead_of_reading_the_whole_file(
-    tmp_path: Path, config: LabboxConfig, monkeypatch
-) -> None:
+def test_copy_streams_instead_of_reading_the_whole_file(tmp_path: Path, config: LabboxConfig, monkeypatch) -> None:
     """A checkpoint must not be pulled into memory just to be copied."""
     from labbox.domain.artifacts import ArtifactEntry, ArtifactManifest
 
@@ -172,9 +170,7 @@ def test_since_filters_pre_existing_checkpoints(tmp_path: Path, config: LabboxCo
     os.utime(old, (stamp, stamp))
     (tmp_path / "checkpoints" / "new.pt").write_bytes(b"2")
     now = __import__("datetime").datetime.now().astimezone()
-    manifest = ArtifactCollector(project_root=tmp_path, config=config).collect(
-        since=now - timedelta(minutes=5)
-    )
+    manifest = ArtifactCollector(project_root=tmp_path, config=config).collect(since=now - timedelta(minutes=5))
     names = {Path(entry.path).name for entry in manifest.artifacts}
     assert "new.pt" in names
     assert "old.pt" not in names, "a stale checkpoint from a previous run is not this run's artifact"

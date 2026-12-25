@@ -107,9 +107,7 @@ def run_writer(tmp_path, chunks: list[bytes]) -> tuple[bytes, ByteStreamWriter]:
     ],
     ids=["after-intro", "in-params", "consecutive", "osc", "trailing-esc", "no-escape"],
 )
-def test_plain_log_is_ansi_stripped_across_chunk_boundaries(
-    tmp_path, chunks: list[bytes], expected: bytes
-) -> None:
+def test_plain_log_is_ansi_stripped_across_chunk_boundaries(tmp_path, chunks: list[bytes], expected: bytes) -> None:
     data, writer = run_writer(tmp_path, chunks)
     assert data == expected
     assert writer.ansi_stripped is True
@@ -127,7 +125,7 @@ def test_plain_log_is_not_buffered_in_memory(tmp_path) -> None:
 
     plain = tmp_path / "plain.log"
     payload = b"x" * (1024 * 1024)
-    writer = ByteStreamWriter(_FakePipe([payload[:512 * 1024], payload[512 * 1024 :]]), None, plain_path=plain)
+    writer = ByteStreamWriter(_FakePipe([payload[: 512 * 1024], payload[512 * 1024 :]]), None, plain_path=plain)
     writer.run()
     assert plain.read_bytes() == payload
     assert writer.bytes_written == len(payload)

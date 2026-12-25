@@ -329,22 +329,17 @@ def _is_excluded(rel_path: str, patterns: Iterable[str]) -> bool:
 
 
 def _head_tail(path: Path) -> tuple[str, str | None]:
-    digest = hashlib.sha256()
+    """Head 64B + tail 64B hashes; files smaller than 128 bytes are hashed once in full (§8.4)."""
     with path.open("rb") as fh:
+        size = fh.seek(0, os.SEEK_END)
+        fh.seek(0)
+        if size < HEAD_BYTES + TAIL_BYTES:
+            whole = fh.read()
+            return f"sha256:{hashlib.sha256(whole).hexdigest()}", None
         head = fh.read(HEAD_BYTES)
-        digest.update(head)
-        head_hash = digest.hexdigest()
-        tail_hash: str | None = None
-        try:
-            size = fh.seek(0, os.SEEK_END)
-            if size > HEAD_BYTES:
-                start = max(size - TAIL_BYTES, HEAD_BYTES)
-                fh.seek(start)
-                tail = fh.read(TAIL_BYTES)
-                tail_hash = hashlib.sha256(tail).hexdigest()
-        except OSError:
-            tail_hash = None
-    return f"sha256:{head_hash}", (f"sha256:{tail_hash}" if tail_hash else None)
+        fh.seek(size - TAIL_BYTES)
+        tail = fh.read(TAIL_BYTES)
+    return f"sha256:{hashlib.sha256(head).hexdigest()}", f"sha256:{hashlib.sha256(tail).hexdigest()}"
 
 
 def _full_sha256(path: Path) -> str:

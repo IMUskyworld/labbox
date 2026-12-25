@@ -176,9 +176,7 @@ def make_diagnostics(**overrides: Any) -> DiagnosticsFile:
             score=72,
             checklist=[
                 ReproCheck(id="code_locatable", state=ReproState.PARTIAL, reason="git.dirty=true", weight=20),
-                ReproCheck(
-                    id="randomness_controlled", state=ReproState.MISSING, reason="no seed recorded", weight=15
-                ),
+                ReproCheck(id="randomness_controlled", state=ReproState.MISSING, reason="no seed recorded", weight=15),
             ],
         ),
         "diagnostics": [
@@ -267,15 +265,11 @@ def test_report_is_one_self_contained_file(store: FilesystemStore, paths: RunPat
 def test_report_contains_no_emoji(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths)
     html = render_report(store, paths)
-    offenders = {
-        ch for ch in html if 0x1F000 <= ord(ch) <= 0x1FAFF or 0x2600 <= ord(ch) <= 0x27BF or ord(ch) == 0xFE0F
-    }
+    offenders = {ch for ch in html if 0x1F000 <= ord(ch) <= 0x1FAFF or 0x2600 <= ord(ch) <= 0x27BF or ord(ch) == 0xFE0F}
     assert not offenders, "statuses are words, never emoji"
 
 
-def test_inline_svg_is_generated_in_python_not_by_a_chart_library(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_inline_svg_is_generated_in_python_not_by_a_chart_library(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths)
     html = render_report(store, paths)
     assert "<svg " in html
@@ -283,9 +277,7 @@ def test_inline_svg_is_generated_in_python_not_by_a_chart_library(
     assert "xmlns" not in html, "not even an SVG namespace URL may appear"
 
 
-def test_chart_caption_states_the_sampling_interval_and_svg_is_inline(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_chart_caption_states_the_sampling_interval_and_svg_is_inline(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=30)
     html = render_report(store, paths)
     assert "median sampling interval of about 2 s" in html
@@ -371,9 +363,7 @@ def test_redacted_names_are_listed_without_any_value(store: FilesystemStore, pat
     assert "was never stored" in html
 
 
-def test_a_secret_that_slipped_past_the_collector_is_scrubbed_again(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_a_secret_that_slipped_past_the_collector_is_scrubbed_again(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=0)
     store.write_json_atomic(
         paths.dir / "environment.json",
@@ -555,9 +545,7 @@ def test_command_renders_argv_as_individually_quoted_tokens(store: FilesystemSto
     assert "never re-joins it into a shell string" in html
 
 
-def test_dataset_strategy_without_content_proof_is_called_out(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_dataset_strategy_without_content_proof_is_called_out(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=0)
     html = render_report(store, paths)
     assert "does not prove byte-identical content" in html
@@ -620,9 +608,7 @@ def test_reproducibility_leads_with_band_and_checklist_and_keeps_score_small(
     assert "Can the exact source be found again?" in html
 
 
-def test_diagnostics_table_carries_severity_evidence_and_suggestion(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_diagnostics_table_carries_severity_evidence_and_suggestion(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=0)
     html = render_report(store, paths)
     assert 'class="badge b-error">high<' in html
@@ -632,9 +618,7 @@ def test_diagnostics_table_carries_severity_evidence_and_suggestion(
     assert "F-002" in html
 
 
-def test_changed_facts_table_with_unknown_and_incomparable_styling(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_changed_facts_table_with_unknown_and_incomparable_styling(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=0)
     compare = CompareResult(
         left_run_id=RUN_ID,
@@ -717,9 +701,7 @@ def test_changed_facts_table_with_unknown_and_incomparable_styling(
     assert "host.cpu_model" in html
 
 
-def test_ai_explanation_is_labelled_and_its_citations_are_checked(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_ai_explanation_is_labelled_and_its_citations_are_checked(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=0)
     compare = CompareResult(
         left_run_id=RUN_ID,
@@ -775,9 +757,7 @@ def test_coverage_section_lists_the_state_of_every_section(store: FilesystemStor
 # ---------------------------------------------------------------------------
 # capture state must describe capture, not the content of the data
 # ---------------------------------------------------------------------------
-def test_dataset_section_state_follows_what_was_captured(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_dataset_section_state_follows_what_was_captured(store: FilesystemStore, paths: RunPaths) -> None:
     """A manifest with no entries means the data was never recorded, not "all fine"."""
     write_full_run(store, paths, samples=0)
     store.write_json_atomic(paths.dir / "dataset-manifest.json", make_datasets(datasets=[]))
@@ -836,9 +816,7 @@ def test_non_ascii_text_survives_the_round_trip(store: FilesystemStore, paths: R
 # ---------------------------------------------------------------------------
 # writing (§6.2, §13 failure isolation)
 # ---------------------------------------------------------------------------
-def test_write_report_writes_the_file_atomically_and_returns_it(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_write_report_writes_the_file_atomically_and_returns_it(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=4)
     stamp = datetime(2026, 9, 22, 12, 0, 0).astimezone()
     target = write_report(store, paths, generated_at=stamp)
@@ -865,9 +843,7 @@ def test_render_report_does_not_touch_the_run_directory(store: FilesystemStore, 
     assert sorted(p.name for p in paths.dir.iterdir()) == before
 
 
-def test_reports_are_identical_across_renders_apart_from_the_timestamp(
-    store: FilesystemStore, paths: RunPaths
-) -> None:
+def test_reports_are_identical_across_renders_apart_from_the_timestamp(store: FilesystemStore, paths: RunPaths) -> None:
     write_full_run(store, paths, samples=6)
     first = re.sub(r"generated [0-9T:+-]+", "generated X", render_report(store, paths))
     second = re.sub(r"generated [0-9T:+-]+", "generated X", render_report(store, paths))

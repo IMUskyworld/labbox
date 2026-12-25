@@ -88,9 +88,7 @@ def test_doctor_prints_chinese_on_a_non_utf8_console(project: Path) -> None:
 # clean --older-than
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("spec", ["soon", "30", "d", "-5d", "0d", "5 weeks"])
-def test_an_unparsable_older_than_is_a_clean_error_not_a_crash(
-    project: Path, spec: str
-) -> None:
+def test_an_unparsable_older_than_is_a_clean_error_not_a_crash(project: Path, spec: str) -> None:
     run_dir = make_run(project, "keepme")
     result = invoke("clean", "--yes", "--older-than", spec, cwd=project)
     assert result.returncode == 2, result.stderr.decode("utf-8", "replace")
@@ -179,3 +177,61 @@ def test_doctor_reports_a_present_key_without_printing_it(project: Path) -> None
     stdout = result.stdout.decode("utf-8", "replace")
     assert "super-secret-value" not in stdout
     assert "LABBOX_TEST_KEY" in stdout
+
+
+def _set_llm_config(project: Path, base_url: str) -> None:
+    config = project / ".labbox" / "config.toml"
+    text = config.read_text(encoding="utf-8")
+    text = text.replace("[llm]\nenabled = false", "[llm]\nenabled = true")
+    text = text.replace('base_url = "http://127.0.0.1:8000/v1"', f'base_url = "{base_url}"')
+    config.write_text(text, encoding="utf-8", newline="\n")
+
+
+def test_doctor_check_llm_reports_unreachable_endpoint(project: Path) -> None:
+    import socket
+
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    sock.close()
+    _set_llm_config(project, f"http://127.0.0.1:{port}/v1")
+    result = invoke("doctor", "--check-llm", cwd=project)
+    stdout = result.stdout.decode("utf-8", "replace")
+    assert result.returncode == 1, stdout
+    assert "reachable:" not in stdout
+    assert "problem: llm:" in stdout
+
+
+def test_doctor_check_llm_reports_reachable_endpoint(project: Path) -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/v1/models":
+                body = b'{"data": []}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def log_message(self, *_args: object) -> None:
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        _set_llm_config(project, f"http://127.0.0.1:{port}/v1")
+        result = invoke("doctor", "--check-llm", cwd=project)
+        stdout = result.stdout.decode("utf-8", "replace")
+        assert result.returncode == 0, stdout
+        assert "reachable:" in stdout and "/models" in stdout
+    finally:
+        server.shutdown()
+        server.server_close()

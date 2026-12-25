@@ -88,9 +88,7 @@ def test_failure_still_reports_stderr(tmp_path, py, child_env, run_paths) -> Non
 
 def test_interleaved_streams_are_not_mixed(tmp_path, py, child_env, run_paths) -> None:
     _store, paths = run_paths
-    result = make_runner(
-        paths, [py, str(EXAMPLES / "train_streams.py"), "interleave"], tmp_path, child_env
-    ).run()
+    result = make_runner(paths, [py, str(EXAMPLES / "train_streams.py"), "interleave"], tmp_path, child_env).run()
     assert result.exit_code == 0
     stdout_lines = paths.stdout_log.read_bytes().decode("utf-8", "replace").splitlines()
     stderr_lines = paths.stderr_log.read_bytes().decode("utf-8", "replace").splitlines()
@@ -165,9 +163,7 @@ def test_command_output_matches_the_bare_command(tmp_path, py, child_env, run_pa
     assert paths.stdout_log.read_bytes().replace(b"\r\n", b"\n") == bare.stdout.replace(b"\r\n", b"\n")
 
 
-def test_reader_timeout_is_recorded_when_a_grandchild_holds_the_pipe(
-    tmp_path, py, child_env, run_paths
-) -> None:
+def test_reader_timeout_is_recorded_when_a_grandchild_holds_the_pipe(tmp_path, py, child_env, run_paths) -> None:
     """A surviving grandchild keeps the pipe open; LabBox must not hang forever."""
     _store, paths = run_paths
     code = (

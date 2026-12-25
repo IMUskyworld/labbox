@@ -311,9 +311,7 @@ class TestUntrustedValues:
 
     def test_recorded_values_cannot_open_a_new_script_line(self) -> None:
         hostile_cwd = "/tmp/x'\necho pwned\n'"
-        record = make_record(
-            command=CommandSpec(raw="python train.py", argv=["python", "train.py"], cwd=hostile_cwd)
-        )
+        record = make_record(command=CommandSpec(raw="python train.py", argv=["python", "train.py"], cwd=hostile_cwd))
         ps1, sh = render(record=record)
         # In bash the value stays one quoted word: reading that word back gives the exact
         # original string, so the embedded newline is data and never a command.
@@ -470,9 +468,7 @@ class TestChecks:
         assert statuses_for(sh, "git_dirty_in_recorded_run") == {"WARN"}
 
     def test_unknown_dirty_flag_is_not_silently_optimistic(self) -> None:
-        environment = make_environment(
-            git=GitState(has_repo=True, commit="abc123", branch="main", dirty=None)
-        )
+        environment = make_environment(git=GitState(has_repo=True, commit="abc123", branch="main", dirty=None))
         ps1, sh = render(environment=environment)
         for text in (ps1, sh):
             assert "git_dirty_unknown" in text

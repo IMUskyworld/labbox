@@ -28,8 +28,10 @@ from labbox.services.run_service import RunRequest, RunService
 
 # `labbox run` must never write to stdout: that stream belongs to the training command, so
 # its summary and warnings all go through `err`. The read-only commands may use `out`.
-err = Console(stderr=True)
-out = Console()
+# soft_wrap avoids Rich breaking long paths/commands at 80 columns in pipes and CI logs
+# (which split `report.html` across lines and break copy-paste).
+err = Console(stderr=True, soft_wrap=True)
+out = Console(soft_wrap=True)
 
 app = typer.Typer(
     name="labbox",
@@ -499,11 +501,12 @@ def doctor_command(
         if check_llm:
             from labbox.llm.provider import OpenAICompatibleProvider
 
-            try:
-                reply = OpenAICompatibleProvider.from_config(config).describe()
-                out.print(f"  [green]reachable:[/] {reply}")
-            except LabBoxError as exc:
-                problems.append(f"llm: {exc.message}")
+            provider = OpenAICompatibleProvider.from_config(config)
+            reachable, detail = provider.probe()
+            if reachable:
+                out.print(f"  [green]reachable:[/] {detail}")
+            else:
+                problems.append(f"llm: {detail}")
         else:
             notes.append("llm is enabled but no request was sent (use --check-llm to probe the endpoint)")
     else:

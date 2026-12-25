@@ -29,7 +29,7 @@ function Invoke-Step($name, $argv) {
 }
 
 Invoke-Step "ruff check" @("-m", "ruff", "check", "src", "tests", "scripts", "examples")
-Invoke-Step "ruff format --check" @("-m", "ruff", "format", "--check", "src")
+Invoke-Step "ruff format --check" @("-m", "ruff", "format", "--check", "src", "tests", "scripts", "examples")
 Invoke-Step "pyright (src + examples)" @("-m", "pyright")
 Invoke-Step "schemas are current" @("scripts/export_schemas.py")
 
